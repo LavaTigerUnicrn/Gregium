@@ -10,7 +10,7 @@ def install_pip(pip_name: str) -> bool:
 
     :param pip_name: The name of the module as found on PyPI (the name you would use for `pip install {pip_name}`), "name==version"
     :type pip_name: str
-            
+
     :return: If the install command succeeded
     :rtype: bool
     """
@@ -70,7 +70,7 @@ def verify_exists(name: str, pip_name: str) -> None:
 
         if (
             input(
-                f"Missing module {name} / {pip_name} (not installed)\nInstall now? (Y/N)\n"
+                f"Missing module {name} / {pip_name} (not installed)\nInstall now? (Y/N)\n*Installation is done via pip with --break-system-packages enabled and set to update all*\n"
             ).lower()
             == "y"
         ):
@@ -79,7 +79,7 @@ def verify_exists(name: str, pip_name: str) -> None:
 
         else:
 
-            print("Installation skipped (module will not work)")
+            print("Installation skipped (module will likely not work)")
 
 
 def check_all(pip_names: list[str]) -> None:
@@ -120,9 +120,14 @@ def check_all(pip_names: list[str]) -> None:
         max_len = max(*[len(name) for name in pip_names])
 
     # Allow user to choose
-    choices = [False]*len(pip_names)
+    choices = [False] * len(pip_names)
 
     while True:
+
+        # Print warning notice
+        print(
+            "Please note that some modules may have alternate installation instructions or required dependencies depending on your OS, especially on Linux\n*Installation is done via pip with --break-system-packages enabled and set to update all*\n"
+        )
 
         # Print packages
         print(
@@ -162,4 +167,4 @@ def check_all(pip_names: list[str]) -> None:
 
         print("\x1b[H\x1b[2J\x1b[3J", end="")
 
-    install_pip(" ".join(x for i,x in zip(choices,pip_names) if i))
+    install_pip(" ".join(x for i, x in zip(choices, pip_names) if i))

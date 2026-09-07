@@ -1,15 +1,15 @@
+"""
+Realtime voice conversion text-to-speech queue
+
+Note that this is VERY slow on lower end devices and that initialization takes a long time
+"""
+
 import logging
-import threading
-import time
+import os
 
 from ..verification import verify_exists
-from . import (
-    Queue,
-    _get_default_voice,
-    dispatch_checker_thread,
-    get_number,
-    set_default_voice,
-)
+from . import Queue, _generate_num, _QueueTicket
+from .voices import Voice
 
 verify_exists("tts_with_rvc", "tts_with_rvc")
 
@@ -17,252 +17,248 @@ import tts_with_rvc
 
 logger = logging.getLogger(__name__)
 
-class QueuedRVCObject:
 
-    timeout: float | None
+class _RVCQueueTicket(_QueueTicket):
+
+    index_rate: float
+    "Pitch change (transpose) for RVC in semitones"
+
+    resample_sr: int = 0
+    "Sample rate to resample audio to. 0 means no resampling"
+
+    rms_mix_rate: float
+    "Volume envelope scaling (0-1). Lower values mimic original volume"
+
+    protect: float = 0.33
+    "Protection for voiceless consonants and breaths (0-1). Lower values increase protection. 0.5 disables"
+
+    rvc_pitch: int
+    "Pitch change (transpose) for RVC in semitones"
+
+    filter_radius: int
+    "Median filter radius for pitch results. Values >=3 reduce breathiness"
+
+    file: str
+    "The file name without the ./temp/ directory included"
 
     def __init__(
         self,
         text: str,
-        pitch: int,
-        tts_rate: int = 0,
-        tts_volume: int = 0,
-        tts_pitch: int = 0,
+        path: str,
+        cache: bool,
+        volume: int = 0,
+        rate: int = 0,
+        pitch: int = 0,
         index_rate: float = 0.75,
         resample_sr: int = 0,
         rms_mix_rate: float = 0.5,
         protect: float = 0.33,
+        rvc_pitch: int = 0,
+        filter_radius: int = 3,
         priority: int = 0,
         timeout: float | None = None,
+        file: str = "",
     ):
-        self.text = text
-        self.pitch = pitch
-        self.tts_rate = tts_rate
-        self.tts_volume = tts_volume
-        self.tts_pitch = tts_pitch
+
         self.index_rate = index_rate
         self.resample_sr = resample_sr
-        self.rms_mix_rate = rms_mix_rate
         self.protect = protect
-        self.timeout = timeout
-        self.priority = priority
+        self.rvc_pitch = rvc_pitch
+        self.filter_radius = filter_radius
+        self.rms_mix_rate = rms_mix_rate
 
-    def __getitem__(self,item:int):
+        self.file = file
 
-        if item == 0:
-            return self.text
-
-        return None
+        super().__init__(text, path, cache, volume, rate, pitch, priority, timeout)
 
 
-class Queue_RVC(Queue):
+class RVCQueue(Queue):
     """
-    A modified version for RVC TTS
-
-    Allow for generating and playing edge tts audio at high speeds and robustly
-
-    :param path: The path of the PTH file
-    :type path: str
-    :param index: The path of the index file
-    :type index: str
-    :param device: The device to perform AI calculations (generally cuda for gpu and cpu for cpu)
-    :type device: str, optional
-    :param voice: The edge tts voice (https://gist.github.com/BettyJJ/17cbaa1de96235a7f5773b8690a20462)
+    A queue using Edge-TTS servers with RVC
     
-        Can be none if a voice has been specified by `set_default_voice()`
-    :type voice: str, optional
+    :param voice: The voice (shortname) for the AI to use (https://github.com/bytectlgo/edge-tts/blob/main/voice-list.md)
+    :type voice: str
+    :param pth_path: The path to the .pth file
+    :type pth_path: str
+    :param index_path: The path to the .index file
+    :type index_path: str, optional
     """
 
-    generate_queue: dict[int, list[QueuedRVCObject]]
+    pth_path: str
+    "The path to the .pth file"
 
-    def __init__(
-        self,
-        path: str,
-        index: str = "",
-        device: str = "cuda:0",
-        voice: str | None = None,
-    ):
+    index_path: str
+    "The path to the .index file"
 
-        if voice is None:
+    generator: tts_with_rvc.TTS_RVC
+    "The generator for RVC"
 
-            TTS_DEFAULT_VOICE = _get_default_voice()
-            if TTS_DEFAULT_VOICE is None:
+    _generate_queue: dict[int, list[_RVCQueueTicket]]
+    _play_queue: dict[int, list[_RVCQueueTicket]]
 
-                raise ValueError(
-                    "Global and local TTS Voice not specified, call `set_default_voice()` or specify voice in function"
-                )
+    def __init__(self, voice: Voice, pth_path: str, index_path: str = ""):
+        super().__init__(voice)
 
-            voice = TTS_DEFAULT_VOICE
+        self.pth_path = pth_path
+        self.index_path = index_path
 
-        # Make base
-        super().__init__()
-
-        # Load RVC
-        logger.debug(f"Loading RVC with PTH={path} Voice={voice}")
         self.generator = tts_with_rvc.TTS_RVC(
-            path, index_path=index, device=device, voice=voice
+            pth_path, voice=voice, index_path=index_path
         )
 
     def generate(
         self,
         text: str,
+        rvc_pitch: int = 0,
+        rate: int = 0,
+        volume: int = 0,
         pitch: int = 0,
-        tts_rate: int = 0,
-        tts_volume: int = 0,
-        tts_pitch: int = 0,
         index_rate: float = 0.75,
         resample_sr: int = 0,
         rms_mix_rate: float = 0.5,
         protect: float = 0.33,
+        filter_radius: int = 3,
         priority: int = 0,
         timeout: float | None = None,
-    ):
+        path: str | None = None,
+    ) -> _RVCQueueTicket:
         """
         Generates speech from text using Edge TTS and converts it using RVC.
 
         :param text: The text to synthesize.
         :type text: str
-        :param pitch: Pitch change (transpose) for RVC in semitones. Defaults to 0.
+        :param rvc_pitch: Pitch change (transpose) for RVC in semitones. Defaults to 0.
+        :type rvc_pitch: int, optional
+        :param rate: Speed adjustment for Edge TTS in percentage (+-). Defaults to 0.
+        :type rate: int, optional
+        :param volume: Volume adjustment for Edge TTS in percentage (+-). Defaults to 0.
+        :type volume: int, optional
+        :param pitch: Pitch adjustment for Edge TTS in Hz (+-). Defaults to 0.
         :type pitch: int, optional
-        :param tts_rate: Speed adjustment for Edge TTS in percentage (+-). Defaults to 0.
-        :type tts_rate: int, optional
-        :param tts_volume: Volume adjustment for Edge TTS in percentage (+-). Defaults to 0.
-        :type tts_volume: int, optional
-        :param tts_pitch: Pitch adjustment for Edge TTS in Hz (+-). Defaults to 0.
-        :type tts_pitch: int, optional
         :param index_rate: Contribution of the RVC index file (0 to 1). Defaults to 0.75.
         :type index_rate: float, optional
         :param resample_sr: Sample rate to resample audio to. 0 means no resampling. Defaults to 0.
         :type resample_sr: int, optional
         :param rms_mix_rate: Volume envelope scaling (0-1). Lower values mimic original volume. Defaults to 0.5.
-        :type rms_mix_rate: float, optional
+        :type rms_mix_rate: int, optional
         :param protect: Protection for voiceless consonants and breaths (0-1). Lower values increase protection. 0.5 disables. Defaults to 0.33.
         :type protect: float, optional
+        :param filter_radius: Median filter radius for pitch results. Values >=3 reduce breathiness
+        :type filter_radius: int, optional
         :param priority: The urgency of the audio to be played (lower will be played first)
         :type priority: int, optional
         :param timeout: How long until the generate request should be canceled (Seconds)
         :type timeout: int, optional
+        :param path: The path to store the file under /temp (or autogenerated value)
 
-        :raise RuntimeError: If TTS or RVC process fails.
-        :raise ValueError: If parameters are invalid.
+            If a path is specified, the file will not be deleted upon completion and will be reused every time the same path is referenced
+        :type path: str, optional
+
+        :return: The ticket
+        :rtype: _RVCQueueTicket
         """
 
-        # Get the generate queue
-        queue = self.generate_queue
-
-        # Check if a new list needs to be generated
-        if priority not in queue:
-            queue[priority] = []
-
-        # Add request to queue
-        # TODO: Fix adding request to queue
-        queue[priority].append(
-            QueuedRVCObject(
-                text,
-                pitch,
-                tts_rate,
-                tts_volume,
-                tts_pitch,
-                index_rate,
-                resample_sr,
-                rms_mix_rate,
-                protect,
-                priority,
-                (time.time() + timeout if timeout is not None else None),
+        # Autogenerate path
+        cache = True
+        if path is None:
+            path = f"output{_generate_num()}.wav"
+            cache = False
+        if "/" in path or ".wav" not in path or "\\" in path:
+            raise ValueError(
+                "Path must be the path to a .wav file and cannot be in subdirectories"
             )
+        file = path
+        path = "./temp/" + path
+
+        # Make ticket
+        ticket: _RVCQueueTicket = _RVCQueueTicket(
+            text,
+            path,
+            cache,
+            volume,
+            rate,
+            pitch,
+            index_rate,
+            resample_sr,
+            rms_mix_rate,
+            protect,
+            rvc_pitch,
+            filter_radius,
+            priority,
+            timeout,
+            file,
         )
 
-        # Log generation message
-        logger.debug(f"Generating request added for TTS Message with content: {text}")
+        # Add ticket
+        if priority not in self._generate_queue:
+            self._generate_queue[priority] = []
+        self._generate_queue[priority].append(ticket)
 
-    def _generate(self, arguments: QueuedRVCObject):
+        logger.debug(f"Generate ticket added for TTS Message with content: {text}")
+
+        return ticket
+
+    def _generate(self, ticket: _RVCQueueTicket):
         """
-        Begins the generation of an item in queue
+        Move the ticket to the play queue and generate the text
         """
 
-        # Extract important information
-        text = arguments.text
-        priority = arguments.priority
-        tts_pitch = arguments.tts_pitch
-        tts_volume = arguments.tts_volume
-        tts_rate = arguments.tts_rate
-        index_rate = arguments.index_rate
-        resample_sr = arguments.resample_sr
-        rms_mix_rate = arguments.rms_mix_rate
-        protect = arguments.protect
-        pitch = arguments.pitch
+        priority = ticket.priority
 
-        # Get the new output file path
-        num = get_number()
-        path = f".\\temp\\output{num}.wav" # TODO: CHANGE FILE NUMBER METHOD TO BE BETTER
-        true_path = f".\\output{num}.wav"
+        # Update state
+        ticket.state = 1
 
-        # Log generation message
-        logger.debug(f"Generating TTS Message at: {path} with content: {text}")
+        # Add ticket
+        if priority not in self._play_queue:
+            self._play_queue[priority] = []
+        self._play_queue[priority].append(ticket)
 
-        # Prevent other plays from running
-        self.queue_play(path, priority, text, False)
+        # Clean queue
+        self._generate_queue[priority].pop(0)
 
-        # Don't generate twice
-        self.remove_generate(text, priority)
+        if len(self._generate_queue[priority]) == 0:
 
-        # Generate
+            self._generate_queue.pop(priority)
+
+        # Check if already exists
+        if os.path.exists(ticket.path):
+
+            ticket.state = 2
+
+            return
+
+        # Load values
+        text = ticket.text
+        rate = ticket.rate
+        volume = ticket.volume
+        pitch = ticket.pitch
+        file = ticket.file
+        index_rate = ticket.index_rate
+        filter_radius = ticket.filter_radius
+        resample_sr = ticket.resample_sr
+        rms_mix_rate = ticket.rms_mix_rate
+        protect = ticket.protect
+
+        logger.debug(f"Generating for TTS Message with content: {text}")
+
         self.generator(
             text,
-            pitch,
-            tts_rate,
-            tts_volume,
-            tts_pitch,
-            true_path,
-            index_rate,
+            ticket.rvc_pitch,
+            tts_rate=rate,
+            tts_volume=volume,
+            tts_pitch=pitch,
+            output_filename=file,
+            index_rate=index_rate,
+            filter_radius=filter_radius,
             resample_sr=resample_sr,
             rms_mix_rate=rms_mix_rate,
             protect=protect,
-            f0method="rmvpe",
         )
 
-        # Allow another item to be queued
-        self.generating = False
+        logger.debug(f"Generated TTS Message with content: {text}")
 
-        # Notify readying
-        logger.debug(f"Readying play request for path: {path}")
+        # Update state
+        ticket.state = 2
 
-        # Allow play request to play
-        self.ready_play(path, priority)
 
-        # Log that generation was completed
-        logger.debug(
-            f"Completed tts message generation at: {path} with content: {text}"
-        )
-
-    def _generate_next(self):
-        """
-        Generates the lowest priority item in the queue
-        """
-
-        # Get the generate queue
-        queue = self.generate_queue
-
-        # Find the lowest priority
-        queue_list = list(queue)
-        queue_list.sort()
-        queue_indexed = queue_list[0]
-
-        # Get queue item (actual settings from generate request)
-        queue_item = queue[queue_indexed][0]
-
-        # If the lowest priority item has no timeout, continue
-        # And the lowest priority item is timed out, delete and cancel
-        if queue_item.timeout is not None and queue_item.timeout < time.time():
-
-            self.remove_generate(queue_item.text, queue_indexed)
-            return
-
-        # Start generating
-        self.generating = True
-        threading.Thread(
-            target=self._generate,
-            args=[
-                queue_item,
-            ],
-        ).start()
+# TODO: ADD _GENERATE METHOD

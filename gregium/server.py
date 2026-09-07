@@ -153,7 +153,7 @@ class Server:
     
         from gregium.server import Server
 
-        server = Server()
+        server = Server(8080)
     
         # Runs a single time on instantiating client
         def START(self:Server,client:ClientInst):

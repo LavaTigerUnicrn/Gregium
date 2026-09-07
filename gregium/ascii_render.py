@@ -461,6 +461,7 @@ class transform:
     """
     Tools for modifying existing Surfaces
     """
+
     @staticmethod
     def scale(original: Surface, coordinates: tuple[int, int]) -> Surface:
         """

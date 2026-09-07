@@ -1,626 +1,384 @@
 """
-Text-To-Speech Queues for Edge-TTS
-
-If this doesn't work, try `RealtimeTTS`
+Text-To-Speech using Edge-TTS Servers
 """
-# Import libraries
-import asyncio
+
 import logging
 import os
 import threading
 import time
+from typing import Literal, TypeAlias
 
-from ..verification import verify_exists
+from edge_tts.communicate import Communicate
+from pygame import mixer
 
-verify_exists("edge_tts","edge-tts")
-verify_exists("pygame","pygame-ce")
+from .voices import Voice
 
-import edge_tts
-import pygame
-
-pygame.mixer.init()
+mixer.init()
 
 logger = logging.getLogger(__name__)
 
-TTS_DEFAULT_VOICE:str|None = None
-'Default voice to use (https://github.com/bytectlgo/edge-tts/blob/main/voice-list.md)'
+_generate_num_value = 0
+_prev_num: str = ""
 
-NUMBER:int = 0
-'Current generate number (loops at 2**24)'
+State: TypeAlias = Literal[0, 1, 2, 3, 4]
 
-def get_number() -> int:
+
+def _generate_num() -> str:
+    global _generate_num_value, _prev_num
+
+    num = str(int(time.time() % 16777216))
+
+    num_buf = num
+
+    if num == _prev_num:
+
+        _generate_num_value += 1
+
+        num += f"_{_generate_num_value}"
+
+    else:
+
+        _generate_num_value = 0
+
+    _prev_num = num_buf
+
+    return num
+
+
+class _QueueTicket:
+
+    text: str
+    "The text to speak"
+
+    volume: int
+    "The additional volume of the voice (%) this can be positive or negative"
+
+    rate: int
+    "The additional speed of the voice (%) this can be positive or negative"
+
+    pitch: int
+    "The additional pitch of the voice (Hz) this can be positive or negative"
+
+    priority: int
+    "The urgency of the audio to be played (lower will be played first)"
+
+    timeout: float | None
+    "How long until the generate ticket be canceled (Seconds)"
+
+    timeout_epoch: float | None
+    "The epoch time the generate request should be removed"
+
+    ready: bool
+    "If the ticket is ready to be played (file is generated)"
+
+    path: str
+    "The path to the file"
+
+    cache: bool
+    "Will store the file for future generate requests"
+
+    state: State
+    "The current state of the ticket 0: awaiting generate, 1: generating, 2: awaiting play, 3: playing, 4: complete"
+
+    def __init__(
+        self,
+        text: str,
+        path: str,
+        cache: bool,
+        volume: int = 0,
+        rate: int = 0,
+        pitch: int = 0,
+        priority: int = 0,
+        timeout: float | None = None,
+    ):
+
+        self.text = text
+        self.volume = volume
+        self.rate = rate
+        self.pitch = pitch
+        self.priority = priority
+        self.timeout = timeout
+
+        self.path = path
+        self.cache = cache
+
+        self.state = 0
+
+        self.timeout_epoch = None
+        if timeout is not None:
+            self.timeout_epoch = timeout + time.time()
+
+    @property
+    def expired(self) -> bool:
+        "If the ticket is expired (timeout reached)"
+
+        if self.timeout_epoch is None:
+            return False
+        return time.time() >= self.timeout_epoch
+
+
+class Queue:
     """
-    Returns a random (currently unused) number
-    """
+    A queue using Edge-TTS servers
 
-    global NUMBER
-
-    NUMBER = (NUMBER + 1) % 16777216
-
-    return NUMBER
-
-def set_default_voice(voice:str):
-    """
-    Sets the default voice to use
-    
     :param voice: The voice (shortname) for the AI to use (https://github.com/bytectlgo/edge-tts/blob/main/voice-list.md)
     :type voice: str
     """
-    
-    global TTS_DEFAULT_VOICE
-    
-    TTS_DEFAULT_VOICE = voice
 
-def _get_default_voice() -> str|None:
-    """
-    Returns the default voice
-    """
-    return TTS_DEFAULT_VOICE
+    voice: Voice
+    "The Edge-TTS voice to use"
 
-# Define queue
-class Queue:
-    """
-    Allow for generating and playing edge tts audio at high speeds and robustly
-    """
-    
-    generate_queue:dict[int,list[tuple]]
-    generating:bool
-    force_completion:bool
-    play_queue:dict[int,list[tuple]] 
-    playing:bool
-    terminated:bool = False
-        
-    def __init__(self):
-        
-        # Generate queue to prevent overlapping generates
-        self.generate_queue = {}
-        self.generating = False
-        self.force_completion = False
-        
-        # Play queue to prevent overlapping sound
-        self.play_queue = {}
+    _stop: bool
+    "The stopped state of the Queue"
+
+    _generate_queue: dict[int, list[_QueueTicket]]
+    _play_queue: dict[int, list[_QueueTicket]]
+
+    playing: bool
+    "If the Queue is currently playing audio"
+
+    def __init__(self, voice: Voice):
+
+        self.voice = voice
+        self._stop = False
+
+        self._generate_queue = {}
+        self._play_queue = {}
+
         self.playing = False
-    
-    def _generate(self,text:str,voice:str,volume:int=0,rate:int=0,pitch:int=0,priority:int=0):
-        """
-        Begins the generation of an item in queue
-        """
-        
-        # Get the new output file path
-        path = f".\\temp\\output{get_number()}.mp3"
-        
-        # Log generation message
-        logger.debug(f"Generating TTS Message at: {path} with content: {text}")
 
-        # Prevent other plays from running
-        self.queue_play(path,priority,text,False)
-        
-        # Don't generate twice
-        self.remove_generate(text,priority)
-        
-        # Start generating
-        asyncio.run(generate(self,text,voice,volume,rate,pitch,priority,path))
+    def start(self):
+        """
+        Begins the threads for generating and playing audio
 
-    def _play(self,path:str,priority:int,text:str,ready:bool,no_delete:bool):
+        Stop the queue and playback using `.stop()` or by ending the program (stopping main thread)
         """
-        Begins the play of an item in queue
+
+        def gen_thread():
+
+            while not self._stop:
+                self.check_generate()
+                time.sleep(0.1)
+
+        def play_thread():
+
+            while not self._stop:
+                self.check_play()
+                time.sleep(0.1)
+
+        threading.Thread(target=gen_thread, daemon=True).start()
+        threading.Thread(target=play_thread, daemon=True).start()
+
+    def wait(self):
         """
-        
-        self.remove_play(path,priority)
-        play(self,path,no_delete)
-    
-    def generate(self,text:str,voice:str|None=None,volume:int=0,rate:int=0,pitch:int=0,priority:int=0,timeout:float|None=None):
+        Pauses execution until both the play and generate thread are empty
         """
-        Request a generate
-        
+
+        while (
+            len(self._generate_queue) > 0 or len(self._play_queue) > 0 or self.playing
+        ):
+
+            time.sleep(0.1)
+
+    def generate(
+        self,
+        text: str,
+        volume: int = 0,
+        rate: int = 0,
+        pitch: int = 0,
+        priority: int = 0,
+        timeout: float | None = None,
+        path: str | None = None,
+    ) -> _QueueTicket:
+        """
         :param text: The text to speak
         :type text: str
-        :param voice: The voice (shortname) for the AI to use (https://github.com/bytectlgo/edge-tts/blob/main/voice-list.md)
-
-            Can be none if voice has been specified by `set_default_voice()`
-        :type voice: str, optional        
-        :param rate: The additional speed of the voice (%) this can be positive or negative
-        :type rate: int, optional
         :param volume: The additional volume of the voice (%) this can be positive or negative
         :type volume: int, optional
+        :param rate: The additional speed of the voice (%) this can be positive or negative
+        :type rate: int, optional
         :param pitch: The additional pitch of the voice (Hz) this can be positive or negative
         :type pitch: int, optional
         :param priority: The urgency of the audio to be played (lower will be played first)
         :type priority: int, optional
-        :param timeout: How long until the generate request should be canceled (Seconds)
+        :param timeout: How long until the ticket should be removed (Seconds)
         :type timeout: float
+        :param path: The path to store the file under /temp (or autogenerated value)
+
+            If a path is specified, the file will not be deleted upon completion and will be reused every time the same path is referenced
+        :type path: str, optional
+
+        :return: The ticket
+        :rtype: _QueueTicket
         """
-        
-        if voice is None:
-            
-            if TTS_DEFAULT_VOICE is None:
-            
-                raise ValueError("Global and local TTS Voice not specified, call `set_default_voice()` or specify voice in function")
-        
-            voice = TTS_DEFAULT_VOICE
-        
-        # Get the generate queue
-        queue = self.generate_queue
-        
-        # Check if a new list needs to be generated
-        if priority not in queue:
-            queue[priority] = []
-            
-        # Add request to queue
-        queue[priority].append((text,voice,volume,rate,pitch,priority,(time.time()+timeout if timeout is not None else None)))
-        
-        # Log generation message
-        logger.debug(f"Generating request added for TTS Message with content: {text}")
-    
-    def queue_play(self,path:str,priority:int=0,text:str="",ready:bool=True,no_delete:bool=False):
+
+        # Autogenerate path
+        cache = True
+        if path is None:
+            path = f"output{_generate_num()}.wav"
+            cache = False
+        if "/" in path or ".wav" not in path or "\\" in path:
+            raise ValueError(
+                "Path must be the path to a .wav file and cannot be in subdirectories"
+            )
+        path = "./temp/" + path
+
+        # Make ticket
+        ticket: _QueueTicket = _QueueTicket(
+            text, path, cache, volume, rate, pitch, priority, timeout
+        )
+
+        # Add ticket
+        if priority not in self._generate_queue:
+            self._generate_queue[priority] = []
+        self._generate_queue[priority].append(ticket)
+
+        logger.debug(f"Generate ticket added for TTS Message with content: {text}")
+
+        return ticket
+
+    def _generate(self, ticket: _QueueTicket):
         """
-        Queues a play (usually by generate function)
-        
-        :param path: The path to play on
-        :type path: str
-        :param priority: The priority of the play request
-        :type priority: int, optional
-        :param text: The original text message of the generate request
-        :type text: str, optional
-        :param ready: If the sound should be played once the queue has reached it or if the program should wait for ready_play() to called
-        :type ready: bool, optional
-        :param no_delete: If the file should be preserved once playing is completed
-        :type no_delete: bool, optional
+        Move the ticket to the play queue and generate the text
         """
-        
-        # Get the play queue
-        queue = self.play_queue
-        
-        # Check if a new list needs to be generated
-        if priority not in queue:
-            queue[priority] = []
-            
-        # Add request to queue
-        queue[priority].append((path,priority,text,ready,no_delete))
-        
-        # Log play message
-        logger.debug(f"Play request added for TTS Message with content: {text}")
-    
-    def ready_play(self,path:str,priority:int=0):
-        """
-        Makes a play request ready to be played
-        This prevents sounds of lower priority from getting played first and makes the function always prioritize lower priority
-        
-        :param path: The path of the play request
-        :type path: str
-        :param priority: The priority of the play request (this helps with tracking down the play request)
-        :type priority: int, optional
-        """
-        
-        # Get the queue
-        queue = self.play_queue
-        
-        # Find the item
-        for n,item in enumerate(queue[priority]):
-            
-            if item[0] == path:
-            
-                # Set the ready to true
-                queue[priority][n] = tuple(list(item)[:-2]+[True,]+list(item)[-1:])
-                
-        # Log ready message
-        logger.debug(f"Play request readied for TTS Message with path: {path}")
-    
-    def check_played(self,text:str,priority:int=0):
-        """
-        Returns true if the sound has started playing, returns false if it is still queued
-        
-        :param text: The text the original generate was called with
-        :type text: str
-        :param priority: The priority of the play call (same as generate request)
-        :type priority: int
-        """
-        
-        # Checking play queue
-        # Get the queue
-        queue = self.play_queue
-        
-        # Only run if priority in queue
-        if priority in queue:
-            
-            # Find the item
-            for item in queue[priority]:
-                if item[2] == text:
-                
-                    # If it has been found, return false (it's stilled queued)
-                    return False
-        
-        # Checking generate queue
-        # Get the queue
-        queue = self.generate_queue
-        
-        # Only run if priority in queue
-        if priority in queue:
-            
-            # Find the item
-            for item in queue[priority]:
-                
-                if item[0] == text:
-                
-                    # If it has been found, return false (it's stilled queued)
-                    return False
-                
-        # If it can't be located, it isn't in queue
-        return True
-        
-    def _generate_next(self):
-        """
-        Generates the lowest priority item in the queue
-        """
-        
-        # Get the generate queue
-        queue = self.generate_queue
-        
-        # Find the lowest priority
-        queue_list = list(queue)
-        queue_list.sort()
-        queue_indexed = queue_list[0]
-        
-        # Get queue item (actual settings from generate request)
-        queue_item = queue[queue_indexed][0]
-        
-        # If the lowest priority item has no timeout
-        # And the lowest priority item is timed out, delete and cancel
-        if queue_item[6] is not None and queue_item[6] < time.time():
-            
-            self.remove_generate(queue_item[0],queue_indexed)
+
+        priority = ticket.priority
+
+        # Update state
+        ticket.state = 1
+
+        # Add ticket
+        if priority not in self._play_queue:
+            self._play_queue[priority] = []
+        self._play_queue[priority].append(ticket)
+
+        # Clean queue
+        self._generate_queue[priority].pop(0)
+
+        if len(self._generate_queue[priority]) == 0:
+
+            self._generate_queue.pop(priority)
+
+        # Check if already exists
+        if os.path.exists(ticket.path):
+
+            ticket.state = 2
+
             return
-            
-        # Start generating
-        self.generating = True
-        threading.Thread(target=self._generate,args=queue_item[:-1]).start()
-    
-    def _play_next(self):
+
+        # Load values
+        text = ticket.text
+        rate = _sign(ticket.rate) + "%"
+        volume = _sign(ticket.volume) + "%"
+        pitch = _sign(ticket.pitch) + "Hz"
+
+        logger.debug(f"Generating for TTS Message with content: {text}")
+
+        Communicate(text, self.voice, rate=rate, volume=volume, pitch=pitch).save_sync(
+            ticket.path
+        )
+
+        logger.debug(f"Generated TTS Message with content: {text}")
+
+        # Update state
+        ticket.state = 2
+
+    def _play(self, ticket: _QueueTicket):
         """
-        Plays the lowest priority item in the queue
+        Play the ticket and then remove it
         """
-        
-        # Get the play queue
-        queue = self.play_queue
-        
-        # Find the lower priority
-        queue_list = list(queue)
-        queue_list.sort()
-        queue_indexed = queue_list[0]
-        
-        # Find any sounds of that priority that are ready
-        queue_found = None
-        for item in queue[queue_indexed]:
-            if item[3]:
-                queue_found = item
-                break
-        
-        # Stop attempting to play if none is found
-        if queue_found is None:
-            return
-        
-        # Start playing
+
+        priority = ticket.priority
         self.playing = True
-        threading.Thread(target=self._play,args=queue_found).start()
-        
-    def remove_generate(self,text:str,priority:int=0):
-        """
-        Removes an item from the generation queue if it still exists
-        
-        :param text: The text the generate was requested with
-        :type text: str
-        :param priority: The priority of the generate request (this helps with tracking down the generate request)
-        :type priority: int, optional
-        """
-        
-        # Get the generate queue
-        queue = self.generate_queue
-        
-        # Cancel if the priority doesn't exist
-        if priority not in queue:
-            return -1
-        
-        # Get the section of the queue to search
-        queue_section = queue[priority]
-        
-        # Search the queue
-        for item in queue_section:
-            
-            # Remove the item from queue
-            if item[0] == text:
-                queue_section.remove(item)
-                
-                # If the section is now empty, remove it
-                if len(queue_section) == 0:
-            
-                    queue.pop(priority)
-        
-    def remove_play(self,path:str,priority:int=0):
-        """
-        Removes an item from the play queue if it still exists
-        
-        :param text: The path the play was requested with
-        :type text: str
-        :type priority: The priority of the play request (this helps with tracking down the play request)
-        :type priority: int, optional
-        """
-        
-        # Get the play queue
-        queue = self.play_queue
-        
-        if priority not in queue:
-            return -1
-        
-        # Cancel if the priority doesn't exist
-        queue_section = queue[priority]
-        
-        # Search the queue
-        for item in queue_section:
-            
-            # Remove the item from queue
-            if item[0] == path:
-                queue_section.remove(item)
-                
-                # If the section is now empty, remove it
-                if len(queue_section) == 0:
-                    
-                    queue.pop(priority)
-    
-    def stop_play(self):
-        """
-        Instantly stops the currently playing audio
-        """
-        
-        self.force_completion = True
-        
+
+        # Update state
+        ticket.state = 3
+
+        # Clean queue
+        self._play_queue[priority].pop(0)
+
+        if len(self._play_queue[priority]) == 0:
+
+            self._play_queue.pop(priority)
+
+        logger.debug(f"Playing audio for TTS Message with content: {ticket.text}")
+
+        # Load sound
+        sound = mixer.Sound(ticket.path)
+        sound.play()
+
+        time.sleep(sound.get_length())
+
+        logger.debug(
+            f"Finished playing audio for TTS Message with content: {ticket.text}"
+        )
+
+        # Unload sound
+        sound.stop()
+        self.playing = False
+
+        # Remove file
+        if not ticket.cache:
+            os.remove(ticket.path)
+
+        # Update state
+        ticket.state = 4
+
     def check_generate(self):
         """
-        Checks for new audio to generate
+        Checks for current tickets waiting to be generated and processes them accordingly
         """
-        
-        # Generate new if there is something to generate and not currently generating
-        if not self.generating and len(self.generate_queue) > 0:
-            
-            self._generate_next()
-            
+
+        if len(self._generate_queue) == 0:
+
+            return
+
+        # Check lowest priority for first item
+        ticket: _QueueTicket = self._generate_queue[min(self._generate_queue.keys())][0]
+
+        if ticket.state == 0:
+
+            self._generate(ticket)
+
     def check_play(self):
         """
-        Checks for new audio to play
+        Checks for current tickets waiting to be play and processes them accordingly
         """
-        
-        # Play new if there is something to play and not currently play
-        if not self.playing and len(self.play_queue) > 0:
-            
-            self._play_next()
-            
-    def wipe_dir(self):
-        """
-        Wipes the /temp directory of output{n}.mp3 files and clears queue
-        """
-        
-        # Make sure directory exists
-        if "temp" not in os.listdir():
-            
-            # If it does not exist, create one and end func            
-            os.mkdir(".\\temp")
-            logger.warning("No temp found, creating temp")
+
+        if len(self._play_queue) == 0:
+
             return
-        
-        # Wipe queue
-        self.play_queue:dict[int,list[tuple]] = {}
-        self.generate_queue:dict[int,list[tuple]] = {}
-        
-        # Stop generation wait (keep waiting for play to finish to prevent sound overlap)
-        self.generating = False
 
-        # Go through every file
-        for file in os.listdir(".\\temp"):
-            
-            # Delete all containing "output" and of type "mp3"
-            if "output" in file and (os.path.splitext(file)[1] in [".mp3",".wav"]):
-                
-                os.remove(".\\temp\\"+file)
-                
-        # Log that all files were clear
-        logger.debug("Cleared generated TTS files")
-        
-    def has_completed(self) -> bool:
-        """
-        Checks if all generations have finished generating and playing
-        """
-        
-        if len(self.generate_queue) > 0:
-            return False
-        if len(self.play_queue) > 0:
-            return False
-        if self.playing:
-            return False
-        return not self.generating
+        # Check lowest priority for first item
+        ticket: _QueueTicket = self._play_queue[min(self._play_queue.keys())][0]
 
-    def terminate(self) -> None:
+        if ticket.state == 2:
+
+            self._play(ticket)
+
+    def stop(self):
         """
-        Attempts to stop the queue threaded functions and playing audio
+        Attempts to stop the queue as soon as all current generation / playing has ended
+        """
+        self._stop = True
+
+    def clear_temp(self):
+        """
+        Adds the temp directory and clears it of .wav files
         """
 
-        self.terminated = True
-        self.force_completion = True
+        if not os.path.exists("./temp"):
+            os.mkdir("./temp")
 
-async def generate(queue:Queue,text:str,voice:str|None=None,volume:int=0,rate:int=0,pitch:int=0,priority:int=0,path:str=".\\tts\\output.mp3"):
-    """
-    Request immediate generation from edge servers
-    
-    :param queue: The original queue object
-    :type queue: Queue
-    :param text: The text to speak
-    :type text: str
-    :param voice: The voice (shortname) for the AI to use (https://github.com/bytectlgo/edge-tts/blob/main/voice-list.md)
-    
-        Can be none if voice has been specified by `set_default_voice()`
-    :type voice: str, optional        
-    :param rate: The additional speed of the voice (%) this can be positive or negative
-    :type rate: int, optional
-    :param volume: The additional volume of the voice (%) this can be positive or negative
-    :type volume: int, optional
-    :param pitch: The additional pitch of the voice (Hz) this can be positive or negative
-    :type pitch: int, optional
-    :param priority: The urgency of the audio to be played (lower will be played first)
-    :type priority: int, optional
-    :param timeout: How long until the generate request should be canceled (Seconds)
-    :type timeout: float
-    """
-    
-    if voice is None:
-            
-        if TTS_DEFAULT_VOICE is None:
-        
-            raise ValueError("Global and local TTS Voice not specified, call `set_default_voice()` or specify API key in function")
-    
-        voice = TTS_DEFAULT_VOICE
-    
-    # Format parameters
-    frate:str = ("+" if rate >= 0 else "") + str(rate) + "%"
-    fvolume:str = ("+" if volume >= 0 else "") + str(volume) + "%"
-    fpitch:str = ("+" if pitch >= 0 else "") + str(pitch) + "Hz"
-    
-    # Communicate to edge servers
-    communicated = edge_tts.Communicate(text,voice,rate=frate,volume=fvolume,pitch=fpitch)
-    
-    # Save the mp3 file
-    await communicated.save(path)
-    
-    # Allow another item to be queued
-    queue.generating = False
-    
-    # Notify readying
-    logger.debug(f"Readying play request for path: {path}")
-    
-    # Allow play request to play
-    queue.ready_play(path,priority)
-    
-    # Log that generation was completed
-    logger.debug(f"Completed tts message generation at: {path} with content: {text}")
+        for file in os.listdir("./temp"):
 
-async def generate_no_play(text:str,voice:str|None=None,volume:int=0,rate:int=0,pitch:int=0,path:str=".\\tts\\output.mp3"):
+            if file.endswith(".wav"):
+                os.remove(f"./temp/{file}")
+
+
+def _sign(value: int) -> str:
     """
-    Request immediate generation from edge servers and not play
-    
-    :param text: The text to speak
-    :type text: str
-    :param voice: The voice (shortname) for the AI to use (https://github.com/bytectlgo/edge-tts/blob/main/voice-list.md)
-    
-        Can be none if voice has been specified by `set_default_voice()`
-    :type voice: str, optional        
-    :param rate: The additional speed of the voice (%) this can be positive or negative
-    :type rate: int, optional
-    :param volume: The additional volume of the voice (%) this can be positive or negative
-    :type volume: int, optional
-    :param pitch: The additional pitch of the voice (Hz) this can be positive or negative
-    :type pitch: int, optional
-    :param priority: The urgency of the audio to be played (lower will be played first)
-    :type priority: int, optional
-    :param timeout: How long until the generate request should be canceled (Seconds)
-    :type timeout: float
+    Adds a sign to the value
     """
 
-    if voice is None:
-
-        if TTS_DEFAULT_VOICE is None:
-
-            raise ValueError("Global and local TTS Voice not specified, call `set_default_voice()` or specify API key in function")
-
-        voice = TTS_DEFAULT_VOICE
-
-    # Format parameters
-    frate:str = ("+" if rate >= 0 else "") + str(rate) + "%"
-    fvolume:str = ("+" if volume >= 0 else "") + str(volume) + "%"
-    fpitch:str = ("+" if pitch >= 0 else "") + str(pitch) + "Hz"
-
-    # Communicate to edge servers
-    communicated = edge_tts.Communicate(text,voice,rate=frate,volume=fvolume,pitch=fpitch)
-
-    # Save the mp3 file
-    await communicated.save(path)
-
-    # Log that generation was completed
-    logger.debug(f"Completed tts message generation at: {path} with content: {text}")
-
-
-def play_audio(queue:Queue, path: str):
-    """
-    Plays an audio file
-    """
-
-    if not os.path.exists(path):
-        raise FileNotFoundError()
-
-    # Load sound
-    sound = pygame.mixer.Sound(path)
-
-    # Play sound
-    sound.play()
-
-    # Get time to completion and await
-    sound_len = sound.get_length()
-    begin = time.time()
-
-    # If time still remains wait slightly longer
-    while time.time() - begin < sound_len and not queue.force_completion:
-        time.sleep(0.1)
-
-    # Free sound
-    sound.stop()
-
-def play(queue:Queue,path:str,no_delete:bool=False):
-    """
-    Starts playing an audio clip
-    
-    :param queue: The queue to allow play request to work properly
-    :type queue: Queue
-    :param path: Path to play the sound on
-    :type path: str
-    :param no_delete: If the file should be preserved once playing is completed
-    :type no_delete: bool, optional
-    """
-
-    # Log play
-    logger.debug(f"Playing TTS Message at: {path}")
-    
-    # Play sound
-    try:
-        play_audio(queue,path)
-    except FileNotFoundError:
-        
-        # Not able to load sound
-        logger.error(f"File not found: {path}")
-        
-        # Once finished, allow queue to play another sound
-        queue.playing = False
-        queue.force_completion = False
-        return
-    
-    # Once finished, allow queue to play another sound
-    queue.playing = False
-    queue.force_completion = False
-    
-    # Log play completion
-    logger.debug(f"Completed playing TTS Message at: {path}")
-    
-    # Remove sound
-    if not no_delete:
-        os.remove(path)
-
-def _checker_thread(queue:Queue):
-    
-    while not queue.terminated:
-        queue.check_generate()
-        queue.check_play()
-
-def dispatch_checker_thread(queue:Queue):
-    """
-    Makes a daemon thread that checks for updates to the queue automatically
-    
-    :param queue: The queue instance
-    :type queue: Queue
-    """
-    
-    threading.Thread(target=_checker_thread,args=(queue,),daemon=True).start()
+    return ("-" if value < 0 else "+") + str(value)

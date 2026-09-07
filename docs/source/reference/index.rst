@@ -9,7 +9,6 @@ Reference
     command_tree 
     easing
     ghttp/index
-    json_matcher
     llm/index
     logger
     misc
@@ -19,6 +18,7 @@ Reference
     tts/index
     vector
     verification
+    test
 
 Quick Description
 -----------------
@@ -30,7 +30,6 @@ Quick Description
 - command_tree - A shlex-like system that parses python functions and an input string as though they were commands
 - easing - General easing functions
 - ghttp - Easy to use but powerful HTTP server
-- json_matcher - Verification for JSON files and schemas
 - llm - API for large language models
 - logger - Styling for loggers
 - misc - Miscellaneous function
@@ -40,3 +39,4 @@ Quick Description
 - tts - Text-To-Speech queues
 - vector - Vector type and vector math
 - verification - Verification for installed modules
+- test - Easy to use unit tests

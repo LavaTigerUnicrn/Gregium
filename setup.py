@@ -66,7 +66,7 @@ setup(
     url="https://github.com/LavaTigerUnicrn/Gregium",
     packages=pkgs,
     package_data=pkgdata,
-    install_requires=["pillow","requests","dotenv","pygame-ce"],
+    install_requires=["pillow", "requests", "python-dotenv", "pygame-ce"],
     classifiers=[
         "Development Status :: 3 - Alpha",
         "Intended Audience :: Developers",
@@ -78,5 +78,6 @@ setup(
     project_urls={
         "github": "https://github.com/LavaTigerUnicrn/Gregium",
         "issues": "https://github.com/LavaTigerUnicrn/Gregium/issues",
+        "docs": "https://gregium.readthedocs.io/en/stable/",
     },
 )

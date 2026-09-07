@@ -4,11 +4,9 @@ temp
 .cache
 *.log
 *.pt
-settings.json
 *.env
 *.pt
 gregium.egg-info
-/dist
-/mypy_cache
-/build
+*dist
+*build
 env/

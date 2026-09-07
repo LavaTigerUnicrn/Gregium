@@ -169,10 +169,16 @@ Within each they are categorized by which module they pertain to
 
 - Created docs
 - Rewrote most docstrings
+- Removed deprecated dotenv library in favor of python-dotenv
 
 #### Command Tree
 
 - Improved parsing, error checking, and type checking
+
+#### JSON Matcher (D)
+
+- Removed due to existing `jsonschema` library
+- If you still need auto replacement use the `dict.get()` function
 
 #### LLM
 
@@ -185,6 +191,11 @@ Within each they are categorized by which module they pertain to
 #### STT
 
 - Made warning for missing PyAudio module instead of installation for Linux machines
+
+#### TTS
+
+- Removed specific version requirement of tts-with-rvc
+- Made more developer friendly
 
 #### Vector
 
@@ -199,17 +210,6 @@ Within each they are categorized by which module they pertain to
 
 ### Planned
 
-#### TTS
-
-- Rewrite for more coherence, speed, and stability
-
-#### JSON Matcher
-
-- Adding support for lists (arrays) in JSON schemas in matcher
-- Rewrite for better stability and functions
-
 ### Bugs
 
 **[Report any issues found here](https://github.com/LavaTigerUnicrn/Gregium/issues)**
-
-- None currently known of

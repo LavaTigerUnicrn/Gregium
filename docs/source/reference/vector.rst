@@ -3,6 +3,21 @@ gregium.vector
 
 Standard vectors for math
 
+Vectors
+~~~~~~~
+
+.. code-block:: python3
+
+    from gregium.vector import Vector2, Vector
+
+    vec1: Vector = Vector2(5,5)
+    vec2: Vector = Vector2(25,25)
+
+    print(vec1 + vec2)
+    print(vec1.magnitude())
+
+    # There are many more functions and operations
+
 .. note::
 
     When performing operations on Vectors, each value of the Vector will run on the same placed other one.
@@ -23,16 +38,20 @@ Standard vectors for math
 
 .. important::
 
-    Vectors are strictly typed as either being an integer or float Vector to keep easier track of; however, this will make linters call out incorrect typing if you attempt to run operations on them, but has no real danger.
+    Vectors are strictly typed as an integer or float vector, but mixing them may result in issues with linting, if you have to use `Vector(3.,2.)` to ensure the linter knows it is a float
+
+.. hint::
+
+    Vector2, Vector3, and Vector4 are generators for a standard Vector, making them functionally the same
 
     .. code-block:: python3
 
-        from gregium.vector import Vector
+        Vector(0,0) == Vector2(0,0)
+        Vector(4,3,2) == Vector3(4,3,2)
+        ...
 
-        vec1:Vector[int] = Vector(3)
-        vec2:Vector[float] = Vector(3.5)
-
-        vec3:Vector[float] = vec1 + vec2 # Linters may warn you on this line, just be mindful of typing
+API
+~~~
 
 .. autoclass:: gregium.vector.Vector
     :members:

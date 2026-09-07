@@ -31,9 +31,9 @@ if __name__ == "__main__":
                 "pillow",
                 "pygame-ce",
                 "SpeechRecognition",
-                "tts_with_rvc==0.1.9",
+                "tts_with_rvc",
                 "requests",
-                "dotenv",
+                "python-dotenv",
                 "vosk",
                 "PyAudio"
             ]

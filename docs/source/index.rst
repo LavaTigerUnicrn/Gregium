@@ -9,6 +9,8 @@ Gregium documentation
    :target: https://opensource.org/license/MIT
 .. image:: https://img.shields.io/badge/discord-LTU-%235865F2?style=for-the-badge&logo=discord&logoColor=white
    :target: https://discord.gg/SeKhDF4m5W
+.. image:: https://img.shields.io/badge/docs-%232980B9?style=for-the-badge&logo=readthedocs&logoColor=white
+   :target: https://gregium.readthedocs.io/en/stable/
 
 | Completely remade and ready to fail when you need it most
 
@@ -22,5 +24,6 @@ Gregium is a library of prebuilt code for various functions
 .. toctree::
    :maxdepth: 2
 
+   support
    install
    reference/index
