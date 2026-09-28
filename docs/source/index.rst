@@ -1,9 +1,9 @@
 Gregium documentation
 =====================
 
-.. image:: https://img.shields.io/badge/pypi-2.2.2-%233775A9?style=for-the-badge&logo=pypi&logoColor=white
+.. image:: https://img.shields.io/badge/pypi-2.3.0-%233775A9?style=for-the-badge&logo=pypi&logoColor=white
    :target: https://pypi.org/project/gregium
-.. image:: https://img.shields.io/badge/github-2.2.2-%23181717?style=for-the-badge&logo=github&logoColor=white
+.. image:: https://img.shields.io/badge/github-2.3.0.1-%23181717?style=for-the-badge&logo=github&logoColor=white
    :target: https://github.com/LavaTigerUnicrn/Gregium
 .. image:: https://img.shields.io/badge/license-MIT-%233DA639?style=for-the-badge&logo=opensourceinitiative&logoColor=white
    :target: https://opensource.org/license/MIT
