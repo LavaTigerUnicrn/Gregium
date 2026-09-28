@@ -51,3 +51,21 @@ def get() -> str:
     except Exception:
         logger.exception("Error whilst recognizing speech")
     return ""
+
+def get_safe() -> str:
+    """
+    Runs Speech-To-Text using Google STT
+    
+    If an error happens, it will repeat attempting to get audio until valid audio is found
+    """
+
+    text = ""
+    while text == "":
+        try:
+            with sr.Microphone() as source:
+                audio = recognizer.listen(source)
+                text = recognizer.recognize_google(audio)
+                return text
+        except sr.exceptions.UnknownValueError:
+            pass
+    return text

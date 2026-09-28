@@ -46,6 +46,15 @@ def format_time(timestamp: float) -> str:
     :rtype: str
 
     """
+
+    if timestamp == float("infinity"):
+
+        return "unknown"
+
+    if timestamp < 1:
+
+        return f"{timestamp*1000:.0f} ms"
+
     days = int(timestamp / 28800)
     hours = int((timestamp % 28800) / 1200)
     minutes = int((timestamp % 1200) / 60)
@@ -77,6 +86,8 @@ class ProgressBar:
     :type empty_char: str, optional
     :param format_str: The string to format the text, defaults to "[{bar}] ({progress_per:>3}%) | Current: {current} | Estimate: {estimate}"
     :type format_str: str, optional
+    :param estimate_dropoff: The value representing the rate in which previous estimates will be weighted <1
+    :type estimate_dropoff: float, optional
 
     The format string can include values of:
 
@@ -105,8 +116,10 @@ class ProgressBar:
     "The string to format the text"
     empty_char: str
     "The character to use for the empty portion of the character"
-    prev_est: float = 0.0
-    "The estimate on the completion time on the last call"
+    prev_est: list[float]
+    "A list of the previous estimates (weighted by how old they are)"
+    estimate_dropoff: float
+    "The value representing the rate in which previous estimates will be weighted <1"
 
     def __init__(
         self,
@@ -114,6 +127,7 @@ class ProgressBar:
         completed_char: Literal["━", "@"] | str = "━",
         empty_char: str = " ",
         format_str: str = "[{bar}] ({progress_per:>3}%) | Current: {current} | Estimate: {estimate}",
+        estimate_dropoff: float = 0.9,
     ) -> None:
 
         # Set values
@@ -126,6 +140,57 @@ class ProgressBar:
         self.start_time = time.time()
         self.prev_time = self.start_time
         self.prev_pro = 0.0
+
+        # Estimates
+        if estimate_dropoff >= 1:
+            raise ValueError("estimate_dropoff must be <1")
+
+        self.prev_est = []
+        self.estimate_dropoff = estimate_dropoff
+
+    def restart(self):
+        """
+        Resets the start time to the current time
+        """
+        self.start_time = time.time()
+        self.prev_time = self.start_time
+        self.prev_pro = 0
+
+        self.prev_est = []
+
+    def weight_estimate_time(self, estimated: float) -> float:
+        """
+        Applies dropoff weights to the estimated time
+        """
+
+        # Ignore nonsensical values
+        if estimated == float("infinity"):
+            return estimated
+
+        # Add new estimate
+        self.prev_est.insert(0,estimated)
+
+        # Calculate weights
+        tot_weight = 0
+        tot_est = 0
+        weight = 1
+        for i, est in enumerate(self.prev_est):
+
+            tot_weight += weight
+
+            tot_est += est * weight
+
+            weight *= self.estimate_dropoff
+
+            if weight < 0.01:
+
+                break
+
+        for _ in range(len(self.prev_est) - i - 1):
+            self.prev_est.pop()
+
+        # Return weighted estimate
+        return tot_est / tot_weight
 
     def __call__(self, progress: float) -> str:
         """
@@ -145,24 +210,28 @@ class ProgressBar:
 
         # Calculate estimate time
         curr_time = time.time()
-        remaining_estimate = 0
+        remaining_estimate = float("infinity")
         if self.prev_pro - progress != 0:
-            remaining_estimate = (
-                ((curr_time - self.prev_time) / (progress - self.prev_pro))
-                + self.prev_est
-            ) / (2 if self.prev_est else 1)
-            self.prev_est = remaining_estimate
+            remaining_estimate = (curr_time - self.prev_time) / (
+                progress - self.prev_pro
+            )
         self.prev_time = curr_time
         self.prev_pro = progress
 
+        # Weight estimate
+        weighted_est = self.weight_estimate_time(remaining_estimate)
+
         # Format timestamps
-        current = format_time(curr_time)
-        estimate = format_time(remaining_estimate)
+        current = format_time(curr_time - self.start_time)
+        estimate = format_time(max(weighted_est - curr_time + self.start_time, 0))
 
         # Create the bar
-        bar = self.completed_char * math.floor(
-            self.length * progress
-        ) + self.empty_char * math.ceil(self.length * (1 - progress))
+        num_completed_chars = math.floor(self.length * progress)
+        num_empty_chars = self.length - num_completed_chars
+        bar = (
+            self.completed_char * num_completed_chars
+            + self.empty_char * num_empty_chars
+        )
 
         # Format string and return
         return self.format_str.format(

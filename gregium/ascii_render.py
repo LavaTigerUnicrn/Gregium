@@ -109,7 +109,7 @@ def averageTuplesWeighted(
 class Surface:
     """
     Generates a new surface that is able to be blitted to another or viewed with __str__
-    
+
     :param width: The width of the surface
     :type width: int
     :param height: The height of the surface
@@ -117,6 +117,7 @@ class Surface:
     :param forceNoData: Generates the surface blank if true (data must be added manually)
     :type forceNoData: bool
     """
+
     width: int
     height: int
     alpha: int
@@ -306,24 +307,39 @@ class display:
         return WINDOW
 
     @staticmethod
-    def write(ratio: float = 1):
+    def write(ratio: float = 1, clear: bool = True):
         """
         Write data to terminal (Must call flip after)
 
-        This does not work on CMD terminal, use `display.write_flip_safe()` instead
+        :param ratio: The ratio of width to height of each character (on most terminals is about 0.6)
+        :type ratio: float
+        :param clear: If the terminal should be cleared before writing
+        :type clear: bool
+        """
+
+        if clear:
+            sys.stdout.write("\x1b[H\x1b[2J\x1b[3J")
+
+        sys.stdout.write(display.write_raw(ratio))
+
+    @staticmethod
+    def write_raw(ratio: float = 1) -> str:
+        """
+        Generate data to write to terminal
 
         :param ratio: The ratio of width to height of each character (on most terminals is about 0.6)
         :type ratio: float
+
+        :return: The window as a printable string (with ansi codes included)
+        :rtype: str
         """
-        sys.stdout.write("\x1b[H\x1b[2\x1b[3J\x1b[3J")
+
         if ratio == 1:
-            sys.stdout.write(WINDOW.__str__())
+            return WINDOW.__str__()
         else:
-            sys.stdout.write(
-                transform.scale(
-                    WINDOW, (WINDOW.width, int(WINDOW.height * ratio))
-                ).__str__()
-            )
+            return transform.scale(
+                WINDOW, (WINDOW.width, int(WINDOW.height * ratio))
+            ).__str__()
 
     @staticmethod
     def flip():
@@ -364,13 +380,11 @@ class image:
 
         :param url: The url to load from
         :type url: str
-        
+
         :return: The output surface
         :rtype: Surface
         """
-        response: HTTPResponse = urllib.request.urlopen(
-            url
-        )
+        response: HTTPResponse = urllib.request.urlopen(url)
         img = PIL_Image.open(BytesIO(response.read()))
         return image.load_pil(img)
 
@@ -381,7 +395,7 @@ class image:
 
         :param img: The pillow image instance
         :type img: Image
-        
+
         :return: The output surface
         :rtype: Surface
         """
@@ -409,7 +423,7 @@ class image:
         :type data: bytes
         :param size: The size of the image (width,height)
         :type size: tuple[int,int]
-        
+
         **THE IMAGE MUST BE IN RGBA FORMAT**
 
         :return: The output surface
@@ -496,12 +510,12 @@ class transform:
     def scale_by(original: Surface, factor: float) -> Surface:
         """
         Scales the image by the given factor (snapping to int if required)
-        
+
         :param original: The original Surface
         :type original: Surface
         :param factor: The factor to scale by
         :type factor: float
-        
+
         :return: The output surface
         :rtype: Surface
         """
@@ -514,12 +528,12 @@ class transform:
     def rotate(original: Surface, angle_degree: float) -> Surface:
         """
         Rotates the image, changing the image bounds if required
-        
+
         :param original: The original Surface
         :type original: Surface
         :param angle_degree: The angle (in degrees) to rotate by
         :type angle_degree: float
-        
+
         :return: The output surface
         :rtype: Surface
         """
@@ -586,10 +600,10 @@ class transform:
     def auto_trim(original: Surface) -> Surface:
         """
         Automatically trims the sides of a Surface down, removing sides that don't render (alpha 0)
-        
+
         :param original: The original Surface
         :type original: Surface
-        
+
         :return: The output surface
         :rtype: Surface
         """

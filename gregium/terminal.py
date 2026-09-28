@@ -20,7 +20,7 @@ def clear() -> None:
     """
     Clears terminal
     """
-    print(term.clear, end="")
+    print("\x1b[2J\x1b[3J\x1b[H", end="")
 
 
 def getch() -> str:

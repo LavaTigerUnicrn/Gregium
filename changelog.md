@@ -206,6 +206,45 @@ Within each they are categorized by which module they pertain to
 
 - Fixed pip install command when installing multiple modules with `check_all`
 
+## 2.3.0.1
+
+### Changes
+
+#### Misc
+
+- Improved progress bar estimate calculation
+
+#### STT
+
+- Added a "safe-get" method to the sound recognizer speech to text to prevent flooding of logging
+- Improved documentation quality
+- Added additional methods for vosk
+
+#### TTS
+
+- Made queue tickets printable
+- Added the ability to generate messages without playing them
+
+### Fixes
+
+#### ASCII Render
+
+- Added raw write function
+- Allowed users to not clear screen when writing
+
+#### Misc
+
+- Fixed issue with progress bar length, current time, and estimate time
+
+#### Terminal
+
+- `clear` now actually clears on windows terminals
+
+#### TTS
+
+- Fixed an issue where the "playing" state was not checked when looking for next ticket to play
+- Fixed minor documentation error
+
 ## Upcoming
 
 ### Planned

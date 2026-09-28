@@ -7,7 +7,7 @@ beautifulsoup4
 pillow
 pygame-ce
 SpeechRecognition
-tts_with_rvc==0.1.9
+tts_with_rvc
 requests
 python-dotenv
 vosk
