@@ -8,14 +8,14 @@ from .connector import HTTPChild, HTTPResponse, HTTPReturn, HTTPServer, Returns
 
 logger = logging.getLogger(__name__)
 
-HostName = socket.gethostname()
+hostName = socket.gethostname()
 
 # Scan for IP
 IP_10: str = ""
 "The IP address prefixed by 10, 10.X.X.X"
 IP_192: str = ""
 "The IP address prefixed by 192, 192.168.X.X"
-for addr in socket.getaddrinfo(HostName, None):
+for addr in socket.getaddrinfo(hostName, None):
 
     # Find the first address that has 10. and 192. prefix
     ip: str = addr[4][0]  # type: ignore

@@ -1,11 +1,9 @@
 import math
 from collections.abc import Sequence
-from typing import TypeVar
+from typing import Self
 
 pi = math.pi
 hpi = math.pi / 2
-
-T = TypeVar("T",int,float)
 
 
 class Vector[T: int | float](Sequence):
@@ -36,23 +34,23 @@ class Vector[T: int | float](Sequence):
 
         return self.position[i]
 
-    def __add__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __add__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x + y for x, y in zip(self, other)))
+            return type(self)(*(x + y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x + other for x in self))
+            return type(self)(*(x + other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for +: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __radd__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __radd__(self, other: Self | T) -> Self:
 
         try:
             return self.__add__(other)
@@ -61,7 +59,7 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for +: '{type(other).__name__}' and '{type(self).__name__}'"
             )
 
-    def __iadd__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __iadd__(self, other: Self | T) -> Self:
 
         try:
             return self.__add__(other)
@@ -70,32 +68,32 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for +=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __sub__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __sub__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x - y for x, y in zip(self, other)))
+            return type(self)(*(x - y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x - other for x in self))
+            return type(self)(*(x - other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for -: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __rsub__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __rsub__(self, other: Self | T) -> Self:
 
         try:
-            return self.__sub__(other)
+            return self.__sub__(other).__neg__()
         except TypeError:
             raise TypeError(
                 f"unsupported operand type(s) for -: '{type(other).__name__}' and '{type(self).__name__}'"
             )
 
-    def __isub__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __isub__(self, other: Self | T) -> Self:
 
         try:
             return self.__sub__(other)
@@ -104,23 +102,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for -=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __mul__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __mul__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x * y for x, y in zip(self, other)))
+            return type(self)(*(x * y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x * other for x in self))
+            return type(self)(*(x * other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for *: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __rmul__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __rmul__(self, other: Self | T) -> Self:
 
         try:
             return self.__mul__(other)
@@ -129,7 +127,7 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for *: '{type(other).__name__}' and '{type(self).__name__}'"
             )
 
-    def __imul__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __imul__(self, other: Self | T) -> Self:
 
         try:
             return self.__mul__(other)
@@ -138,23 +136,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for *=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __truediv__(self, other: "Vector[T]|T") -> "Vector[float]":
+    def __truediv__(self, other: Self | float) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x / y for x, y in zip(self, other)))
+            return type(self)(*(x / y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x / other for x in self))
+            return type(self)(*(x / other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for /: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __itruediv__(self, other: "Vector[T]|T") -> "Vector[float]":
+    def __itruediv__(self, other: Self | float) -> Self:
 
         try:
             return self.__truediv__(other)
@@ -163,23 +161,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for /=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __floordiv__(self, other: "Vector[T]|T") -> "Vector[int]":
+    def __floordiv__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x // y for x, y in zip(self, other)))
+            return type(self)(*(x // y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x // other for x in self))
+            return type(self)(*(x // other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for //: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __ifloordiv__(self, other: "Vector[T]|T") -> "Vector[int]":
+    def __ifloordiv__(self, other: Self | T) -> Self:
 
         try:
             return self.__floordiv__(other)
@@ -188,23 +186,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for //=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __mod__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __mod__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x % y for x, y in zip(self, other)))
+            return type(self)(*(x % y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x % other for x in self))
+            return type(self)(*(x % other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for %: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __imod__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __imod__(self, other: Self | T) -> Self:
 
         try:
             return self.__mod__(other)
@@ -213,23 +211,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for %=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __lshift__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __lshift__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x << y for x, y in zip(self, other)))
+            return type(self)(*(x << y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x << other for x in self))
+            return type(self)(*(x << other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for <<: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __ilshift__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __ilshift__(self, other: Self | T) -> Self:
 
         try:
             return self.__lshift__(other)
@@ -238,23 +236,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for <<=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __rshift__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __rshift__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x >> y for x, y in zip(self, other)))
+            return type(self)(*(x >> y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x >> other for x in self))
+            return type(self)(*(x >> other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for >>: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __irshift__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __irshift__(self, other: Self | T) -> Self:
 
         try:
             return self.__rshift__(other)
@@ -266,23 +264,23 @@ class Vector[T: int | float](Sequence):
     def __contains__(self, value: object) -> bool:
         return self.position.__contains__(value)
 
-    def __pow__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __pow__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x**y for x, y in zip(self, other)))
+            return type(self)(*(x**y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x**other for x in self))
+            return type(self)(*(x**other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for **: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __ipow__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __ipow__(self, other: Self | T) -> Self:
 
         try:
             return self.__pow__(other)
@@ -291,23 +289,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for **=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __xor__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __xor__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x ^ y for x, y in zip(self, other)))
+            return type(self)(*(x ^ y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x ^ other for x in self))
+            return type(self)(*(x ^ other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for ^: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __ixor__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __ixor__(self, other: Self | T) -> Self:
 
         try:
             return self.__xor__(other)
@@ -316,23 +314,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for ^=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __and__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __and__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x & y for x, y in zip(self, other)))
+            return type(self)(*(x & y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x & other for x in self))
+            return type(self)(*(x & other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for &: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __iand__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __iand__(self, other: Self | T) -> Self:
 
         try:
             return self.__and__(other)
@@ -341,23 +339,23 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for &=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __or__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __or__(self, other: Self | T) -> Self:
 
         other_type = type(other)
 
-        if type(other) is Vector:
+        if isinstance(other, type(self)):
 
-            return Vector(*(x | y for x, y in zip(self, other)))
+            return type(self)(*(x | y for x, y in zip(self, other)))
 
         elif other_type is int or other_type is float:
 
-            return Vector(*(x | other for x in self))
+            return type(self)(*(x | other for x in self))
 
         raise TypeError(
             f"unsupported operand type(s) for |: '{type(self).__name__}' and '{other_type.__name__}'"
         )
 
-    def __ior__(self, other: "Vector[T]|T") -> "Vector[T]":
+    def __ior__(self, other: Self | T) -> Self:
 
         try:
             return self.__or__(other)
@@ -366,45 +364,37 @@ class Vector[T: int | float](Sequence):
                 f"unsupported operand type(s) for |=: '{type(self).__name__}' and '{type(other).__name__}'"
             )
 
-    def __invert__(self) -> "Vector[T]":
+    def __invert__(self) -> Self:
 
-        return Vector(*(~x for x in self))
+        return type(self)(*(~x for x in self))
 
-    def __abs__(self) -> "Vector[T]":
+    def __abs__(self) -> Self:
 
-        return Vector(*(abs(x) for x in self))
+        return type(self)(*(abs(x) for x in self))
 
-    def __round__(self) -> "Vector[T]":
+    def __round__(self,digits:int=0) -> Self:
 
-        return Vector(*(round(x) for x in self))
+        return type(self)(*(round(x,digits) for x in self))
 
     def __bool__(self) -> bool:
 
         return any(self)
 
-    def __eq__(self, other: "Vector[T]") -> bool:
+    def __eq__(self, other: object) -> bool:
 
-        if type(other) is type(self):
+        if isinstance(other,Vector) and len(other) == len(self):
 
             return not all(x - y for x, y in zip(self, other))
 
-        raise TypeError(
-            f"unsupported operand type(s) for ==: '{type(self).__name__}' and '{type(other).__name__}'"
-        )
+        return False
 
-    def __ne__(self, other: "Vector[T]") -> bool:
+    def __ne__(self, other: object) -> bool:
 
-        if type(other) is type(self):
+        return not self.__eq__(other)
 
-            return any(x - y for x, y in zip(self, other))
+    def __neg__(self) -> Self:
 
-        raise TypeError(
-            f"unsupported operand type(s) for !=: '{type(self).__name__}' and '{type(other).__name__}'"
-        )
-
-    def __neg__(self) -> "Vector[T]":
-
-        return Vector(*(-x for x in self))
+        return type(self)(*(-x for x in self))
 
     def __str__(self):
 
@@ -420,37 +410,49 @@ class Vector[T: int | float](Sequence):
         """
         return math.sqrt(sum(x**2 for x in self))
 
-    def unit(self) -> "Vector[float]":
+    def unit(self) -> Self:
         """
         Gets the unit vector
         """
 
         magnitude = self.magnitude()
         if magnitude == 0:
-            return Vector(*([0] * len(self)))
+            return type(self)(*([0] * len(self))) # type: ignore
         return self / magnitude
 
-    def distance(self, other: "Vector[T]") -> float:
+    def distance(self, other: Self) -> float:
         """
         Returns the distance to the other vector
         """
 
         return (self - other).magnitude()
 
-    def relative(self, other: "Vector[T]") -> "Vector[float]":
+    def relative(self, other: Self) -> Self:
         """
         Finds the unit vector pointing towards the other vector
 
-        `self.distance(other) * this.relative(other) == self - other`
+        `v1.distance(v2) * v1.relative(v2) == v1 - v2`
         """
 
         return (self - other).unit()
 
+
+class Vector2[T: int | float](Vector):
+    """
+    A 2D vector with dimensions (x,y)
+
+    This has access to the `from_polar`, `as_polar`, and `angle` methods
+    """
+
+    position: tuple[T, T]
+
+    def __init__(self, x: T, y: T):
+
+        super().__init__(x, y)
+
     def angle(self) -> float:
         """
         Gets the angle of the Vector [0-2π)
-
-        Only works if the Vector is 2D
         """
 
         if len(self.position) != 2:
@@ -458,6 +460,10 @@ class Vector[T: int | float](Sequence):
 
         x = self.position[0]
         y = self.position[1]
+
+        if x == 0 and y == 0:
+
+            return 0
 
         if x == 0:
             return hpi + (pi if y < 0 else 0)
@@ -468,14 +474,12 @@ class Vector[T: int | float](Sequence):
         Returns the vector as a polar coordinate (r,θ)
 
         Uses radians
-
-        Only works if the Vector is 2D
         """
 
         return (self.magnitude(), self.angle())
 
     @classmethod
-    def from_polar(cls, coordinate: tuple[float, float]) -> "Vector[float]":
+    def from_polar(cls: type, coordinate: tuple[float, float]) -> "Vector2[float]":
         """
         Creates a new vector using the polar coordinate (r,θ)
 
@@ -492,60 +496,78 @@ class Vector[T: int | float](Sequence):
 
     @property
     def x(self) -> T:
-        """
-        The X value of the Vector
+        "The X value of the vector (0)"
 
-        Will raise error if Vector has < 1 dimensions
-        """
         return self.position[0]
 
     @property
     def y(self) -> T:
-        """
-        The Y value of the Vector
+        "The Y value of the vector (1)"
 
-        Will raise error if Vector has < 2 dimensions
-        """
+        return self.position[1]
+
+
+class Vector3[T: int | float](Vector):
+    """
+    A 3D vector with dimensions (x,y,z)
+    """
+
+    position: tuple[T, T, T]
+
+    def __init__(self, x: T, y: T, z: T):
+
+        super().__init__(x, y, z)
+
+    @property
+    def x(self) -> T:
+        "The X value of the vector (0)"
+
+        return self.position[0]
+
+    @property
+    def y(self) -> T:
+        "The Y value of the vector (1)"
+
         return self.position[1]
 
     @property
     def z(self) -> T:
-        """
-        The Z value of the Vector
+        "The Z value of the vector (2)"
 
-        Will raise error if Vector has < 3 dimensions
-        """
+        return self.position[2]
+
+
+class Vector4[T: int | float](Vector):
+    """
+    A 4D vector with dimensions (x,y,z,w)
+    """
+
+    position: tuple[T, T, T, T]
+
+    def __init__(self, x: T, y: T, z: T, w: T):
+
+        super().__init__(x, y, z, w)
+
+    @property
+    def x(self) -> T:
+        "The X value of the vector (0)"
+
+        return self.position[0]
+
+    @property
+    def y(self) -> T:
+        "The Y value of the vector (1)"
+
+        return self.position[1]
+
+    @property
+    def z(self) -> T:
+        "The Z value of the vector (2)"
+
         return self.position[2]
 
     @property
     def w(self) -> T:
-        """
-        The W value of the Vector
+        "The W value of the vector (3)"
 
-        Will raise error if Vector has < 4 dimensions
-        """
         return self.position[3]
-
-
-def Vector2(x: T, y: T) -> Vector[T]:
-    """
-    Generator for a 2D vector
-    """
-
-    return Vector(x, y)
-
-
-def Vector3(x: T, y: T, z: T) -> Vector[T]:
-    """
-    Generator for a 3D vector
-    """
-
-    return Vector(x, y, z)
-
-
-def Vector4(x: T, y: T, z: T, w: T) -> Vector[T]:
-    """
-    Generator for a 4D vector
-    """
-
-    return Vector(x, y, z, w)

@@ -40,16 +40,6 @@ Vectors
 
     Vectors are strictly typed as an integer or float vector, but mixing them may result in issues with linting, if you have to use `Vector(3.,2.)` to ensure the linter knows it is a float
 
-.. hint::
-
-    Vector2, Vector3, and Vector4 are generators for a standard Vector, making them functionally the same
-
-    .. code-block:: python3
-
-        Vector(0,0) == Vector2(0,0)
-        Vector(4,3,2) == Vector3(4,3,2)
-        ...
-
 API
 ~~~
 

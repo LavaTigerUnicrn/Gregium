@@ -1,4 +1,5 @@
 import inspect
+import re
 import shlex
 import textwrap
 from collections.abc import Callable
@@ -65,6 +66,11 @@ class CommandTree:
         """
 
         name = name or command.__name__
+
+        if re.match("^[A-Za-z0-9\\_]*$",name) is None:
+
+            raise ValueError("Command name may only contain numbers, spaces, or underscores")
+
         if name in self.commands:
             raise IndexError(f"Command '{name}' already exists on the given tree")
         self.commands[name] = command

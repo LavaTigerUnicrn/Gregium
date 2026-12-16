@@ -11,11 +11,12 @@ from typing import Any
 from ..verification import verify_exists
 from . import ChatBot
 
-verify_exists("ollama","ollama")
+verify_exists("ollama", "ollama")
 
 import ollama
 
 logger = logging.getLogger(__name__)
+
 
 class OllamaChatBot(ChatBot):
     """
@@ -25,19 +26,21 @@ class OllamaChatBot(ChatBot):
     :type model: str
     """
 
-    model:str
-    'The model name'
-    message_history:list[dict[str,Any]|ollama.Message]
+    model: str
+    "The model name"
+    message_history: list[dict[str, Any] | ollama.Message]
     "The message history, can contain Ollama messages or normal dictionaries (same format)"
 
-    def __init__(self,model:str):
+    def __init__(self, model: str):
 
         super().__init__()
         self.model = model
 
     def flush(self) -> ollama.Message:
 
-        response:ollama.ChatResponse = ollama.chat(self.model,self.message_history,tools=self.tools)
+        response: ollama.ChatResponse = ollama.chat(
+            self.model, self.message_history, tools=[x.tool for x in self.tools]
+        )
         message = response.message
 
         self.message_history.append(message)
@@ -46,13 +49,20 @@ class OllamaChatBot(ChatBot):
         if message.tool_calls is not None:
             for tool in message.tool_calls:
 
-                self.queued_tools.append({"name":tool.function.name,"arguments":tool.function.arguments})
+                self.queued_tools.append(
+                    {"name": tool.function.name, "arguments": tool.function.arguments}
+                )
 
         return message
 
     def flush_stream(self) -> Iterator[ollama.Message]:
 
-        response:Iterator[ollama.ChatResponse] = ollama.chat(self.model,self.message_history,tools=self.tools,stream=True)
+        response: Iterator[ollama.ChatResponse] = ollama.chat(
+            self.model,
+            self.message_history,
+            tools=[x.tool for x in self.tools],
+            stream=True,
+        )
 
         # Get all tokens in the response
         for token in response:
@@ -64,8 +74,13 @@ class OllamaChatBot(ChatBot):
                 # Queue tools
                 if message.tool_calls is not None:
                     for tool in message.tool_calls:
-                
-                        self.queued_tools.append({"name":tool.function.name,"arguments":tool.function.arguments})
+
+                        self.queued_tools.append(
+                            {
+                                "name": tool.function.name,
+                                "arguments": tool.function.arguments,
+                            }
+                        )
 
                         self.message_history.append(message)
 

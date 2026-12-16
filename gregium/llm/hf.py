@@ -5,11 +5,10 @@ Use .ollama for Ollama version
 """
 
 import logging
-from collections.abc import Callable
 
 import requests
 
-from . import ChatBot
+from . import ChatBot, _Tool
 from .tool_loader import func_from_annotation
 
 logger = logging.getLogger(__name__)
@@ -36,7 +35,7 @@ def set_hf_key(api_key: str):
 def chat_hf(
     model: str,
     messages: list[dict],
-    tools: list[Callable] | None = None,
+    tools: list[_Tool] | None = None,
 ) -> dict:
     """
     Requests output from HuggingFace servers
@@ -46,7 +45,7 @@ def chat_hf(
     :param messages: The previous messages as a dictionary in standard format
     :type messages: list[dict]
     :param tools: The tools for the AI to use
-    :type tools: list[Callable], optional
+    :type tools: list[_Tool], optional
 
     :return: The response from the HuggingFace servers
     :rtype: dict

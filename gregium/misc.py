@@ -3,6 +3,7 @@ import math
 import os
 import re
 import time
+from collections.abc import Iterable
 from io import BytesIO
 from types import ModuleType
 from typing import Literal
@@ -55,9 +56,9 @@ def format_time(timestamp: float) -> str:
 
         return f"{timestamp*1000:.0f} ms"
 
-    days = int(timestamp / 28800)
-    hours = int((timestamp % 28800) / 1200)
-    minutes = int((timestamp % 1200) / 60)
+    days = int(timestamp / 86400)
+    hours = int((timestamp % 86400) / 3600)
+    minutes = int((timestamp % 3600) / 60)
     seconds = int(timestamp % 60)
 
     return (
@@ -88,6 +89,8 @@ class ProgressBar:
     :type format_str: str, optional
     :param estimate_dropoff: The value representing the rate in which previous estimates will be weighted <1
     :type estimate_dropoff: float, optional
+
+    ***The bar will assume that loading started upon initializing and use that as its first point***
 
     The format string can include values of:
 
@@ -148,6 +151,40 @@ class ProgressBar:
         self.prev_est = []
         self.estimate_dropoff = estimate_dropoff
 
+    def reset(self):
+        """
+        Sets the progress bar back to the default state that it is upon initialization
+
+        Prevents issues with the estimate when resetting the bar
+        
+        *The bar will assume that loading started upon calling `reset` and use that as its first point*
+        """
+
+        # Reset values
+        self.start_time = time.time()
+        self.prev_time = self.start_time
+        self.prev_pro = 0.0
+        self.prev_est = []
+
+    def format(self, **kwargs) -> str:
+        """
+        The function used in order to format the text of the Progress Bar
+
+        :param kwargs: The keyword arguments include
+        
+            * bar - The bar string
+            
+            * progress_per - The progress percentage (0-100)
+            
+            * progress_per_f - The progress percentage as a float (0.0-100.0)
+            
+            * current - The current time in HH:MM:SS (and days if required)
+            
+            * estimate - The estimated remaining time in HH:MM:SS (and days if required)
+        """
+
+        return self.format_str.format(**kwargs)        
+
     def restart(self):
         """
         Resets the start time to the current time
@@ -168,7 +205,7 @@ class ProgressBar:
             return estimated
 
         # Add new estimate
-        self.prev_est.insert(0,estimated)
+        self.prev_est.insert(0, estimated)
 
         # Calculate weights
         tot_weight = 0
@@ -234,7 +271,7 @@ class ProgressBar:
         )
 
         # Format string and return
-        return self.format_str.format(
+        return self.format(
             current=current,
             estimate=estimate,
             bar=bar,
@@ -301,13 +338,13 @@ def load_audio(url: str) -> BytesIO:
     return bytes
 
 
-class ColInterpolate:
+class _ColInterpolate:
 
-    def __init__(self, col1, col2, delta, steps, exact):
+    def __init__(self, color1, color2, delta, steps, exact):
 
         # Store values
-        self.col1 = col1
-        self.col2 = col2
+        self.color1 = color1
+        self.color2 = color2
         self.delta = delta
         self.steps = steps
         self.exact = exact
@@ -316,72 +353,47 @@ class ColInterpolate:
 
         # Move to next index
         self.i += 1
-
+        
         # Stop on no more colors left
         if self.i >= self.steps:
             raise StopIteration()
-
+        
         # Use end color on second to last item
         if self.i == self.steps - 1:
-            return self.col2
-
+            return self.color2
+        
         # Otherwise get the current based on delta
         r, g, b = (
-            self.col1[0] + self.delta[0] * self.i,
-            self.col1[1] + self.delta[1] * self.i,
-            self.col1[2] + self.delta[2] * self.i,
+            self.color1[0] + self.delta[0] * self.i,
+            self.color1[1] + self.delta[1] * self.i,
+            self.color1[2] + self.delta[2] * self.i,
         )
-
+        
         # Return float version if exact, otherwise round to integers
         if self.exact:
-
+        
             return (r, g, b)
-
+        
         else:
-
+        
             return (int(r), int(g), int(b))
 
     def __str__(self):
 
-        return f"Color Interpolator {self.col1} => {self.col2}"
+        return f"Color Interpolator {self.color1} => {self.color2}"
 
     def __len__(self):
 
         return self.steps
 
 
-class _ColInterpolateGenerator:
-
-    def __init__(self, col1, col2, delta, steps, exact):
-
-        # Store values
-        self.col1 = col1
-        self.col2 = col2
-        self.delta = delta
-        self.steps = steps
-        self.exact = exact
-
-    def __iter__(self):
-
-        # Generate iterator
-        generated = ColInterpolate(
-            self.col1, self.col2, self.delta, self.steps, self.exact
-        )
-        generated.i = -1
-
-        return generated
-
-
-def interpolate(
-    color1: tuple[int, int, int],
-    color2: tuple[int, int, int],
-    steps: int,
-    exact: bool = False,
-) -> _ColInterpolateGenerator:
+class ColorInterpolate(Iterable):
     """
-    Generates an interpolator to nicely move between two edge colors
+    An interpolator to nicely move between two edge colors
 
-    The output is an iterator of colors in which the first is the color1 and the last is the color2, with each next being a step towards the end
+    The object is an iterable of colors in which the first is the color1 and the last is the color2, with each next being a step towards the end
+
+    It is also possible to use the `interp.get` method or `interp[index]` to get at a certain step
 
     .. code-block:: python
 
@@ -396,20 +408,84 @@ def interpolate(
     :type steps: int
     :param exact: If the output rgb values should be in exact floats instead of being rounded down to integers (55,23,100) vs (55.3,23.2,100.9), defaults to False
     :type exact: bool, optional
-
-    :return: The generator to interpolate through the colors
-    :rtype: _ColorInterpolateGenerator
     """
 
-    # Get the change in each color in each step
-    delta = (
-        (color2[0] - color1[0]) / (steps - 1),
-        (color2[1] - color1[1]) / (steps - 1),
-        (color2[2] - color1[2]) / (steps - 1),
-    )
+    color1: tuple[int, int, int]
+    "Starting color"
+    color2: tuple[int, int, int]
+    "Ending color"
+    delta: tuple[float, float, float]
+    "Change per step"
+    exact: bool
+    "If the output should be an exact float, or rounded integer"
+    steps: int
+    "The number of steps to take"
 
-    return _ColInterpolateGenerator(color1, color2, delta, steps, exact)
+    def __init__(
+        self,
+        color1: tuple[int, int, int],
+        color2: tuple[int, int, int],
+        steps: int,
+        exact: bool = False,
+    ):
 
+        # Store values
+        self.color1 = color1
+        self.color2 = color2
+        self.delta = (
+            (color2[0] - color1[0]) / (steps - 1),
+            (color2[1] - color1[1]) / (steps - 1),
+            (color2[2] - color1[2]) / (steps - 1),
+        )
+        self.steps = steps
+        self.exact = exact
+
+    def __iter__(self):
+
+        # Generate iterator
+        generated = _ColInterpolate(
+            self.color1, self.color2, self.delta, self.steps, self.exact
+        )
+        generated.i = -1
+
+        return generated
+
+    def __str__(self):
+
+        return f"Color Interpolator {self.color1} => {self.color2}"
+
+    def get(self, step: int):
+        """
+        Gets the state at the given step [0,steps-1]
+        """
+        
+        # Stop on no more colors left
+        if step >= self.steps:
+            raise ValueError()
+        
+        # Use end color on second to last item
+        if step == self.steps - 1:
+            return self.color2
+        
+        # Otherwise get the current based on delta
+        r, g, b = (
+            self.color1[0] + self.delta[0] * step,
+            self.color1[1] + self.delta[1] * step,
+            self.color1[2] + self.delta[2] * step,
+        )
+        
+        # Return float version if exact, otherwise round to integers
+        if self.exact:
+        
+            return (r, g, b)
+        
+        else:
+        
+            return (int(r), int(g), int(b))
+
+    def __getitem__(self,index:int):
+
+        return self.get(index)
 
 def listdir_recurse(path: str, include_folder: bool = False) -> list[str]:
     """

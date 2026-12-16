@@ -15,7 +15,7 @@ print(sys.path)
 project = "Gregium"
 copyright = "2026, LavaTigerUnicrn"
 author = "LavaTigerUnicrn"
-release = "2.2.3"
+release = "2.4.0"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

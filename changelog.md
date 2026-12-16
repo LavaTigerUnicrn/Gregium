@@ -17,6 +17,7 @@ Within each they are categorized by which module they pertain to
   - [2.2.2](#222)
 - 2.3
   - [2.3.0](#230)
+  - [2.4.0](#240)
 - [Upcoming](#upcoming)
 
 ## 2.2.0
@@ -206,13 +207,28 @@ Within each they are categorized by which module they pertain to
 
 - Fixed pip install command when installing multiple modules with `check_all`
 
-## 2.3.0.1
+## 2.4.0
 
 ### Changes
+
+#### ASCII Render
+
+- Added raw write function
+- Allowed users to not clear screen when writing
+
+### LLM
+
+- Added keyword-arguments to LLM methods
+- Tool functions can now output raw JSON
+- Added the `next` and `next_stream` methods
+- Improved linting for Ollama functions
 
 #### Misc
 
 - Improved progress bar estimate calculation
+- Added method to get value at a given location for `ColorInterpolate`
+- Replaced `interpolate` method with `ColorInterpolate` class
+- Added custom formatting and resetting of progress bar
 
 #### STT
 
@@ -225,20 +241,34 @@ Within each they are categorized by which module they pertain to
 - Made queue tickets printable
 - Added the ability to generate messages without playing them
 
+#### Vector
+
+- Truediv ('/') now takes any number as the input since the Vector will always become a float after
+- Floordiv ('//') now reports that it may convert to a float vector after
+- Subclasses of `Vector` are now allowed for dunder methods
+- Moved multidimensional Vectors to their own class
+  - The 2D only methods not only live in `Vector2`
+
+#### Verification
+
+- Added way to skip checking modules
+
 ### Fixes
 
-#### ASCII Render
+#### G-HTTP
 
-- Added raw write function
-- Allowed users to not clear screen when writing
+- Fixed temporary redirects
+- Fixed incorrect docstrings on methods
 
 #### Misc
 
 - Fixed issue with progress bar length, current time, and estimate time
+- Fixed an issue where hours were 20 minutes long
 
 #### Terminal
 
 - `clear` now actually clears on windows terminals
+- `choice` method no longer breaks with multiline choices
 
 #### TTS
 

@@ -1,6 +1,8 @@
 import subprocess
 import time
 
+SKIP_CHECK: bool = False
+"Skips checking any modules"
 
 def install_pip(pip_name: str) -> bool:
     """
@@ -62,6 +64,10 @@ def verify_exists(name: str, pip_name: str) -> None:
 
     """
 
+    if SKIP_CHECK:
+
+        return
+
     try:
 
         __import__(name)
@@ -89,6 +95,10 @@ def check_all(pip_names: list[str]) -> None:
     :param pip_names: The names of the modules as found on PyPI (the name you would use for `pip install {pip_name}`), "name==version"
     :type pip_names: list[str]
     """
+
+    if SKIP_CHECK:
+
+        return
 
     # Ensure at least 1 name specified
     if len(pip_names) == 0:

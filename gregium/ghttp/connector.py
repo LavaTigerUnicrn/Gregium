@@ -4,11 +4,13 @@ import logging
 import mimetypes
 import re
 import socket
-from typing import Any, Literal
+from typing import Literal
 
 logger = logging.getLogger(__name__)
 
 ENCODING = "utf-8"
+
+JSON = str|dict[str,"JSON"]|int|float|list["JSON"]|bool|None
 
 class HTTPResponse:
     """
@@ -123,6 +125,8 @@ class HTTPReturn:
     "The raw loaded headers"
     code:str
     "The completion code (such as 200 OK)"
+    _content_type: str
+    "The content type of the content"
     
     def __init__(self,content:bytes,code:str="200 OK",content_type:str=f"text/html; charset={ENCODING}",connection:Literal["keep-alive","close"]="keep-alive",**kwargs:str):
         """
@@ -157,6 +161,7 @@ class HTTPReturn:
         self.headers["Connection"] = connection
                 
         self._content = content
+        self._content_type = content_type
         
         self.headers["Content-Length"] = str(len(self._content))
         
@@ -179,6 +184,11 @@ class HTTPReturn:
         The payload
         """
         return self._content
+
+    @property
+    def content_type(self) -> str:
+
+        return self._content_type
     
     @content.setter
     def content(self,value:bytes) -> None:
@@ -216,7 +226,7 @@ class HTTPReturn:
         """
         
         # Set date header only upon generating
-        self.headers["Date"] = datetime.datetime.now(datetime.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        self.headers["Date"] = datetime.datetime.now(datetime.UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")
         
         # Make code
         out = f"HTTP/{self.version} {self.code}\n"
@@ -225,9 +235,8 @@ class HTTPReturn:
         for header in self.headers:
             
             out += header + ": "+self.headers[header]+"\n"
-        
+
         return out.encode(ENCODING)+b"\n"+self.content
-    
     
     def __str__(self):
         
@@ -414,117 +423,176 @@ class Returns:
     """
 
     @staticmethod
-    def js(content:str):
+    def js(content:str) -> HTTPReturn:
         """
         Stub for automatically generating JS responses
+
+        :param content: The javascript file
+        :type content: str
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         content = str(content)
         return HTTPReturn(content=content.encode(ENCODING),content_type=f"text/js; charset={ENCODING}")
 
     @staticmethod
-    def json(content:Any):
+    def json(content:JSON) -> HTTPReturn:
         """
         Stub for automatically generating JSON responses
+
+        :param content: The JSON data
+        :type content: Any
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         return HTTPReturn(content=json.dumps(content).encode(ENCODING),content_type=f"application/json; charset={ENCODING}")
 
     @staticmethod
-    def html(content:str):
+    def html(content:str) -> HTTPReturn:
         """
         Stub for automatically generating HTML responses
+
+        :param content: The html data
+        :type content: str
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         content = str(content)
         return HTTPReturn(content=content.encode(ENCODING),content_type=f"text/html; charset={ENCODING}")
 
     @staticmethod
-    def text(content:str):
+    def text(content:str) -> HTTPReturn:
         """
         Stub for automatically generating plaintext responses
+
+        :param content: The text
+        :type content: bytes
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         content = str(content)
         return HTTPReturn(content=content.encode(ENCODING),content_type=f"text/plain; charset={ENCODING}")
 
     @staticmethod
-    def byte(content:bytes):
+    def byte(content:bytes) -> HTTPReturn:
         """
         Stub for automatically generating raw byte responses
+
+        :param content: The raw byte data
+        :type content: bytes
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
 
         return HTTPReturn(content=content,content_type="text/plain")
 
     @staticmethod
-    def css(content:str):
+    def css(content:str) -> HTTPReturn:
         """
         Stub for automatically generating CSS responses
+
+        :param content: The CCS file
+        :type content: str
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         content = str(content)
         return HTTPReturn(content=content.encode(ENCODING),content_type=f"text/css; charset={ENCODING}")
 
     @staticmethod
-    def jpeg(content:bytes):
+    def jpeg(content:bytes) -> HTTPReturn:
         """
         Stub for automatically generating JPEG responses
+
+        :param content: The raw JPEG file data
+        :type content: bytes
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         return HTTPReturn(content=content,content_type="image/jpeg")
 
     @staticmethod
-    def png(content:bytes):
+    def png(content:bytes) -> HTTPReturn:
         """
         Stub for automatically generating PNG responses
+
+        :param content: The raw PNG file data
+        :type content: bytes
+        
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         return HTTPReturn(content=content,content_type="image/png")
 
     @staticmethod
-    def ico(content:bytes):
+    def ico(content:bytes) -> HTTPReturn:
         """
         Stub for automatically generating X-ICON responses
+
+        :param content: The raw ICO file data
+        :type content: bytes
+
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         return HTTPReturn(content=content,content_type="image/x-icon")
 
     @staticmethod
-    def error404():
+    def error404() -> HTTPReturn:
         """
         Stub for file not found errors
+
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         return HTTPReturn(b"",code="404 Not Found",content_type="text/plain")
 
     @staticmethod
-    def error500(err:bytes=b""):
+    def error500(err:bytes=b"") -> HTTPReturn:
         """
         Stub for internal server errors
+
+        :param err: Any additional error information
+        :type err: bytes
+
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         return HTTPReturn(err,code="500 Internal Server Error",content_type="text/plain")
 
     @staticmethod
-    def error(code:str):
+    def error(code:str) -> HTTPReturn:
         """
         More generic error message
+
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
         return HTTPReturn(b"",code=code,content_type="text/plain")
 
     @staticmethod
-    def redirect(url:str):
+    def redirect(url:str,permanent:bool=False) -> HTTPReturn:
         """
         Stub for redirecting to a given location
         
-        Args:
-            url:
-                The url location to redirect to
+        :param url: The url location to redirect to
+        :type url: str
+        :param permanent: Changes the code from 303 (See Other) or 308 (Permanent Redirect)
+
+            Permanent redirects are cached and faster, but difficult to update
+
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
 
-        html = f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-        <meta http-equiv="refresh" content="0; url='{url}'" />
-        </head>
-        <body>
-        <p>Redirecting...</p>
-        </body>
-        </html>
-        """
-
-        return_obj = HTTPReturn(html.encode(ENCODING), code="308 Temporary Redirect")
+        return_obj = HTTPReturn(b"",code="308 Permanent Redirect" if permanent else "303 Temporary Redirect",Location=url)
         return_obj.disable_cache()
 
         return return_obj
@@ -538,15 +606,17 @@ class Returns:
         return HTTPReturn(b"")
 
     @staticmethod
-    def file(path:str):
+    def file(path:str) -> HTTPReturn:
         """
         Stub for automatically sending a single file
         
         Will try to guess the encoding and file type of the given file
         
-        Args:
-            path:
-                The file location
+        :param path: The file location
+        :type path: str
+
+        :return: The HTTP Return 
+        :rtype: HTTPReturn
         """
 
         content_type, encoding = mimetypes.guess_type(path)
